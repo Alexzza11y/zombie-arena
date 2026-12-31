@@ -146,6 +146,9 @@ function auth(mode){
   if(r.error){err('err',r.error);return}
   token=r.token;localStorage.setItem('token',token);err('err','');
   show('pAuth',false);show('pLobby',true);connect();
+ }).catch(function(e){
+  console.error('Authentication request failed',e);
+  err('err','Нет связи с сервером. Проверь подключение и попробуй ещё раз.');
  });
 }
 
