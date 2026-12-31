@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Zombie Arena 2×2</title>
+<style>
+*{touch-action:none;-webkit-user-select:none;user-select:none;box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a0e0a;color:#eae;font-family:system-ui;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+.panel{position:absolute;inset:0;z-index:20;display:none;place-items:center;background:#0a0e0af5;padding:14px;overflow:auto}
+.panel.on{display:grid}
+.card{width:100%;max-width:360px;background:#111a13;border:1px solid #2c4433;border-radius:16px;padding:18px;margin:auto}
+h1{margin:0 0 4px;font-size:21px;color:#8f8}
+h2{margin:0 0 10px;font-size:17px;color:#8f8}
+.sub{color:#8aa;font-size:13px;margin-bottom:12px}
+input,select{width:100%;padding:11px 12px;margin-bottom:8px;border-radius:10px;border:1px solid #2c4433;background:#0c140e;color:#eae;font-size:15px}
+button{width:100%;padding:12px;margin-top:6px;border:0;border-radius:10px;background:#3f8f4f;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+button.ghost{background:#1d2a21;color:#9bb;font-weight:500}
+button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
+.err{color:#ff7b7b;font-size:13px;min-height:18px;margin-top:6px}
+.row{display:flex;gap:6px}
+.room{background:#16211a;border:1px solid #2c4433;border-radius:10px;padding:10px;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.room b{display:block;font-size:14px}
+.room span{font-size:12px;color:#8aa}
+#hud{position:absolute;top:0;left:0;right:0;z-index:10;display:flex;justify-content:space-between;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;background:linear-gradient(#000b,#0000);font-size:12px;pointer-events:none}
+.bar{width:110px;height:10px;background:#000b;border:1px solid #fff3;border-radius:6px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;background:#4c4}
+#ammo i{background:#fa0}
+#team{position:absolute;left:10px;top:calc(60px + env(safe-area-inset-top));z-index:10;font-size:12px;background:#000a;border:1px solid #fff2;border-radius:9px;padding:6px 9px}
+#team div{margin:2px 0}
+#wave{position:absolute;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:10;font-size:13px;background:#000a;border:1px solid #fff2;border-radius:9px;padding:5px 10px;text-align:center}
+#shop{position:absolute;right:10px;top:calc(74px + env(safe-area-inset-top));z-index:12;background:#000b;border:1px solid #fff3;border-radius:11px;padding:8px;font-size:12px;display:none;max-width:170px}
+#shop button{display:block;width:100%;margin:4px 0;padding:7px;font-size:12px}
+#feed{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:10;font-size:12px;pointer-events:none;text-shadow:0 1px 3px #000}
+#joy{position:absolute;left:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:10;width:120px;height:120px;border-radius:50%;background:#fff1;border:2px solid #fff5;display:grid;place-items:center}
+#knob{width:46px;height:46px;border-radius:50%;background:#7cdcaa88;border:2px solid #fff}
+#fire{position:absolute;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:10;width:92px;height:92px;border-radius:50%;background:#a33a;border:2px solid #ff9;display:grid;place-items:center;font-size:12px;font-weight:700;text-align:center}
+#respawn{position:absolute;inset:0;z-index:15;display:none;place-items:center;background:#000a;font-size:19px;text-align:center}
+#lb{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9;background:#000a;border:1px solid #fff2;border-radius:9px;padding:6px 9px;font-size:11px;display:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div>
+    <div id="who">—</div>
+    <div class="bar" id="hp"><i style="width:100%"></i></div>
+    <div id="stats">HP 100</div>
+  </div>
+  <div style="text-align:right">
+    <div id="score">Очки: 0</div>
+    <div class="bar" id="ammo"><i style="width:100%"></i></div>
+  </div>
+</div>
+<div id="wave">Волна 0</div>
+<div id="team"></div>
+<div id="shop"></div>
+<div id="lb"></div>
+<div id="feed"></div>
+<div id="joy"><div id="knob"></div></div>
+<div id="fire">ОГОНЬ<br>RELOAD</div>
+<div id="respawn">Ты погиб<br><small>Респавн через 3 сек…</small></div>
+
+<!-- Логин -->
+<div class="panel on" id="pAuth"><div class="card">
+  <h1>🧟 Zombie Arena 2×2</h1>
+  <div class="sub">Зомби-волны, магазин, команды. До 4 игроков в комнате.</div>
+  <input id="login" placeholder="Логин" autocomplete="username">
+  <input id="pass" type="password" placeholder="Пароль (мин. 6)" autocomplete="current-password">
+  <button id="btnIn">Войти</button>
+  <button id="btnUp" class="ghost">Создать аккаунт</button>
+  <div class="err" id="err"></div>
+</div></div>
+
+<!-- Лобби -->
+<div class="panel" id="pLobby"><div class="card">
+  <h1>🏟 Комнаты</h1>
+  <div class="sub" id="lbTop"></div>
+  <div id="roomList"></div>
+  <h2 style="margin-top:14px">Создать комнату</h2>
+  <input id="rName" placeholder="Название (необязательно)">
+  <input id="rPass" placeholder="Пароль (если хочешь приватную)">
+  <button id="btnCreate">Создать</button>
+  <button class="ghost" id="btnRefresh">Обновить список</button>
+  <div class="err" id="lerr"></div>
+</div></div>
+
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script>
+(function(){
+var cv=document.getElementById('cv'),g=cv.getContext('2d');
+var W=0,H=0,ARENA={w:2600,h:1700},SCALE=1,ox=0,oy=0;
+var token=localStorage.getItem('token')||'';
+var socket=null,myId=null,me=null,others={},zombies={},shots=[],feed=[],weapons={};
+var joy={on:false,cx:0,cy:0,x:0,y:0},firing=false,lastFire=0,aim=null,joined=false,shopOpen=true;
+
+function resize(){var d=Math.min(devicePixelRatio||1,2);W=cv.width=innerWidth*d;H=cv.height=innerHeight*d;
+ SCALE=Math.max(W/ARENA.w,H/ARENA.h);ox=(W-ARENA.w*SCALE)/2;oy=(H-ARENA.h*SCALE)/2}
+addEventListener('resize',resize);resize();
+
+function api(p,b,m){return fetch(p,{method:m||'POST',headers:{'Content-Type':'application/json',
+ ...(token?{Authorization:'Bearer '+token}:{})},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json()})}
+function err(id,t){document.getElementById(id).textContent=t||''}
+function show(id,on){document.getElementById(id).classList.toggle('on',!!on)}
+
+// ---------- auth ----------
+document.getElementById('btnIn').onclick=function(){auth('login')};
+document.getElementById('btnUp').onclick=function(){auth('register')};
+function auth(mode){
+ var u=document.getElementById('login').value.trim(),p=document.getElementById('pass').value;
+ if(!u||!p)return err('err','Заполни поля');
+ err('err','...');
+ api('/api/'+mode,{username:u,password:p}).then(function(r){
+  if(r.error){err('err',r.error);return}
+  token=r.token;localStorage.setItem('token',token);err('err','');
+  show('pAuth',false);show('pLobby',true);connect();
+ });
+}
+
+// ---------- сеть ----------
+function connect(){
+ if(socket)socket.disconnect();
+ socket=io({auth:{token:token}});
+ socket.on('connect',function(){socket.emit('rooms')});
+ socket.on('rooms',renderRooms);
+ socket.on('joined',function(d){myId=d.playerId;ARENA=d.arena;resize();show('pLobby',false);joined=true});
+ socket.on('state',function(s){
+  ARENA=s.arena||ARENA;me=null;others={};zombies={};
+  s.players.forEach(function(p){if(p.id===myId){me=p}else others[p.id]=p});
+  s.zombies.forEach(function(z){zombies[z.id]=z});
+  if(me){
+   document.querySelector('#hp i').style.width=me.hp+'%';
+   document.querySelector('#ammo i').style.width=(me.ammo/weaponOf(me.weapon).ammoMax*100)+'%';
+   document.getElementById('stats').textContent='HP '+Math.round(me.hp)+' | Патроны '+me.ammo+'/'+weaponOf(me.weapon).ammoMax;
+   document.getElementById('score').textContent='Очки: '+me.score+' | 🪙 '+me.points;
+   document.getElementById('who').textContent=me.name+' · '+(me.team==='red'?'Красные':'Синие');
+   document.getElementById('respawn').style.display=me.alive?'none':'grid';
+  }
+  document.getElementById('wave').innerHTML='Волна <b>'+s.wave+'</b>'+(s.waveActive?'':'<br>следующая скоро');
+  var t=document.getElementById('team');t.innerHTML='';
+  var red=s.players.filter(function(p){return p.team==='red'}),blue=s.players.filter(function(p){return p.team==='blue'});
+  t.innerHTML='<div style="color:#f88">Красные: '+red.length+' · '+s.round.red+'</div><div style="color:#88f">Синие: '+blue.length+' · '+s.round.blue+'</div>';
+  var sb=document.getElementById('shop');
+  if(me&&me.points!==undefined){
+   sb.style.display=shopOpen?'block':'none';
+      sb.innerHTML='<b>Магазин</b>'+
+     Object.keys(weapons).map(function(k){
+       var w=weapons[k];
+       return '<button data-buy="'+k+'"'+(w.price>me.points?' disabled':'')+'>'+w.name+' — '+w.price+'🪙</button>';
+     }).join('')+
+     '<button data-buy="medkit">Аптечка +50HP — 200🪙</button>'+
+     '<button data-buy="reload">Патроны — 30🪙</button>';
+   sb.querySelectorAll('button').forEach(function(b){
+     b.onclick=function(){
+       var it=b.getAttribute('data-buy');
+       var done=function(r){if(r&&r.error)err('lerr',r.error)};
+       if(it==='reload')socket.emit('reload',done);
+       else socket.emit('buy',it,done);
+     };
+   });
+  } else sb.style.display='none';
+});
+socket.on('move',function(p){if(others[p.id]){others[p.id].x=p.x;others[p.id].y=p.y}});
+socket.on('shot',function(s){shots.push({x:s.x,y:s.y,a:s.a,t:Date.now()});if(shots.length>80)shots.shift()});
+socket.on('zombie_died',function(z){
+  shots.push({x:z.x,y:z.y,a:0,t:Date.now(),dead:1});
+});
+socket.on('damage',function(d){ if(d.id===myId) flash(); });
+socket.on('kill',function(k){
+  feed.unshift({t:(k.killer?k.killer+' → ':'')+k.victim+' 💀'});
+  feed=feed.slice(0,5);
+  var f=document.getElementById('feed');f.innerHTML='';
+  feed.forEach(function(m){var d=document.createElement('div');d.textContent=m.t;f.appendChild(d)});
+});
+socket.on('wave_start',function(w){ pushFeed('🧟 Волна '+w+'!'); });
+socket.on('wave_clear',function(w){ pushFeed('✅ Волна '+w+' зачищена! +очки'); });
+socket.on('error_msg',function(m){ alert(m); });
+}
+function pushFeed(t){
+  feed.unshift({t:t});feed=feed.slice(0,5);
+  var f=document.getElementById('feed');f.innerHTML='';
+  feed.forEach(function(m){var d=document.createElement('div');d.textContent=m.t;f.appendChild(d)});
+}
+function flash(){var f=document.getElementById('feed');f.style.color='#ff7070';setTimeout(function(){f.style.color=''},140)}
+
+// ---------- лобби ----------
+function loadRooms(){
+  if(!socket)return;
+  socket.emit('rooms');
+}
+function renderRooms(list){
+  var el=document.getElementById('roomList');
+  if(!list.length){el.innerHTML='<div class="sub">Комнат пока нет — создай свою</div>';return}
+  el.innerHTML='';
+  list.forEach(function(r){
+    var d=document.createElement('div');d.className='room';
+    d.innerHTML='<div><b>'+(r.public?r.name:r.name+' 🔒')+'</b><span>'+
+      r.players+'/'+r.max+' игроков · волна '+r.wave+' · 🧟 '+r.round.red+':'+r.round.blue+'</span></div>';
+    var b=document.createElement('button');b.className='small';b.textContent='Войти';
+    b.onclick=function(){
+      var pw=null;
+      if(!r.public){pw=prompt('Пароль комнаты:'); if(pw===null)return;}
+      socket.emit('join_room',r.id,pw,function(res){
+        if(res&&res.error){err('lerr',res.error);return}
+        err('lerr',''); show('pLobby',false); joined=true;
+      });
+    };
+    d.appendChild(b);el.appendChild(d);
+  });
+}
+document.getElementById('btnCreate').onclick=function(){
+  var name=document.getElementById('rName').value.trim();
+  var pw=document.getElementById('rPass').value.trim();
+  socket.emit('create_room',{name:name,password:pw||null},function(res){
+    if(res&&res.error){err('lerr',res.error);return}
+    err('lerr','');
+    socket.emit('join_room',res.id,pw||null,function(r2){
+      if(r2&&r2.error){err('lerr',r2.error);return}
+      show('pLobby',false); joined=true;
+    });
+  });
+};
+document.getElementById('btnRefresh').onclick=loadRooms;
+
+// ---------- ввод: ПК + мобилка ----------
+var keys={};
+addEventListener('keydown',function(e){
+  var k=e.key.toLowerCase();
+  keys[k]=true;
+  if(k===' '||k==='tab')e.preventDefault();
+  if((k==='r'||k==='к')&&!e.repeat&&socket&&me)socket.emit('reload',function(r){if(r&&r.error)pushFeed(r.error)});
+  if(k==='tab'&&!e.repeat&&socket&&me){
+    shopOpen=!shopOpen;
+    document.getElementById('shop').style.display=shopOpen?'block':'none';
+  }
+});
+addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
+addEventListener('blur',function(){keys={};firing=false});
+
+var joyEl=document.getElementById('joy'),knob=document.getElementById('knob');
+function joyStart(x,y){var r=joyEl.getBoundingClientRect();
+  joy.cx=r.left+r.width/2;joy.cy=r.top+r.height/2;joy.x=x;joy.y=y;joy.on=true;kn()}
+function kn(){knob.style.transform='translate('+(joy.x-joy.cx)+'px,'+(joy.y-joy.cy)+'px)'}
+joyEl.addEventListener('touchstart',function(e){joyStart(e.touches[0].clientX,e.touches[0].clientY);e.preventDefault()},{passive:false});
+joyEl.addEventListener('touchmove',function(e){joy.x=e.touches[0].clientX;joy.y=e.touches[0].clientY;kn();e.preventDefault()},{passive:false});
+joyEl.addEventListener('touchend',function(){joy.on=false;knob.style.transform='translate(0,0)'});
+
+var fireEl=document.getElementById('fire');
+fireEl.addEventListener('touchstart',function(e){firing=true;e.preventDefault()},{passive:false});
+fireEl.addEventListener('touchend',function(){firing=false});
+fireEl.addEventListener('mousedown',function(){firing=true});
+fireEl.addEventListener('mouseup',function(){firing=false});
+cv.addEventListener('touchstart',function(e){firing=true;e.preventDefault()},{passive:false});
+cv.addEventListener('touchend',function(){firing=false});
+
+// --- мышь ---
+cv.addEventListener('mousedown',function(e){if(e.button===0)firing=true});
+addEventListener('mouseup',function(e){if(e.button===0)firing=false});
+cv.addEventListener('contextmenu',function(e){e.preventDefault()});
+cv.addEventListener('mousemove',function(e){var r=cv.getBoundingClientRect();
+  aim={x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}});
+cv.addEventListener('mouseleave',function(){aim=null});
+
+// ---------- игровая логика ----------
+function weaponOf(k){return weapons[k]||{ammoMax:30,cd:260}}
+function update(){
+  if(!myId||!me||!joined)return;
+  var dx=0,dy=0;
+  if(joy.on){dx=(joy.x-joy.cx)/50;dy=(joy.y-joy.cy)/50;
+    var m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}}
+  // Клавиатура имеет приоритет над джойстиком.
+  if(keys['w']||keys['arrowup']||keys['ц'])dy-=1;
+  if(keys['s']||keys['arrowdown']||keys['ы'])dy+=1;
+  if(keys['a']||keys['arrowleft']||keys['ф'])dx-=1;
+  if(keys['d']||keys['arrowright']||keys['в'])dx+=1;
+  var kl=Math.hypot(dx,dy);
+  if(kl>1){dx/=kl;dy/=kl}
+  if(me.alive){
+    me.x+=dx*6;me.y+=dy*6;
+    me.x=Math.max(0,Math.min(ARENA.w,me.x));
+    me.y=Math.max(0,Math.min(ARENA.h,me.y));
+    socket.emit('move',{x:Math.round(me.x),y:Math.round(me.y)});
+    var w=weaponOf(me.weapon);
+    if(firing&&Date.now()-lastFire>w.cd){
+      lastFire=Date.now();
+      var a=aim?Math.atan2((aim.y-oy)/SCALE-me.y,(aim.x-ox)/SCALE-me.x):(dx||dy?Math.atan2(dy,dx):0);
+      socket.emit('shoot',a);
+    }
+  }
+  var now=Date.now();
+  shots=shots.filter(function(s){return now-s.t<300});
+}
+function S(x,y){return {x:ox+x*SCALE,y:oy+y*SCALE}}
+function drawZombie(z){
+  var p=S(z.x,z.y),r=z.r*SCALE;
+  g.strokeStyle='#1c2a18';g.lineWidth=r*0.34;g.lineCap='round';
+  var sw=Math.sin(z.ph)*r*0.5;
+  g.beginPath();g.moveTo(p.x-r*0.35,p.y+r*0.6);g.lineTo(p.x-r*0.35+sw,p.y+r*1.25);g.stroke();
+  g.beginPath();g.moveTo(p.x+r*0.35,p.y+r*0.6);g.lineTo(p.x+r*0.35-sw,p.y+r*1.25);g.stroke();
+  g.fillStyle='#4d7f36';g.beginPath();g.ellipse(p.x,p.y,r*0.85,r*1.05,0,0,6.284);g.fill();
+  g.strokeStyle='#5c9440';g.lineWidth=r*0.3;
+  g.beginPath();g.moveTo(p.x-r*0.7,p.y-r*0.2);g.lineTo(p.x-r*1.5,p.y+Math.cos(z.ph)*r*0.4);g.stroke();
+  g.beginPath();g.moveTo(p.x+r*0.7,p.y-r*0.2);g.lineTo(p.x+r*1.5,p.y-Math.cos(z.ph)*r*0.4);g.stroke();
+  g.fillStyle='#6ba24a';g.beginPath();g.arc(p.x,p.y-r*0.95,r*0.62,0,6.284);g.fill();
+  g.fillStyle='#ff2a2a';
+  g.beginPath();g.arc(p.x-r*0.22,p.y-r*1.05,r*0.12,0,6.284);g.fill();
+  g.beginPath();g.arc(p.x+r*0.22,p.y-r*1.05,r*0.12,0,6.284);g.fill();
+  g.fillStyle='#3a0d0d';g.beginPath();g.ellipse(p.x,p.y-r*0.75,r*0.22,r*0.13,0,0,6.284);g.fill();
+  if(z.hp<z.maxhp){
+    g.fillStyle='#000a';g.fillRect(p.x-r,p.y-r*2.1,r*2,5*SCALE);
+    g.fillStyle='#e33';g.fillRect(p.x-r,p.y-r*2.1,r*2*(z.hp/z.maxhp),5*SCALE);
+  }
+}
+function drawPlayer(o,mine){
+  var p=S(o.x,o.y),r=20*SCALE;
+  if(!o.alive){g.fillStyle='#3a3a3a';g.beginPath();g.arc(p.x,p.y,r*0.7,0,6.284);g.fill();
+    g.fillStyle='#666';g.font=(11*SCALE)+'px system-ui';g.textAlign='center';
+    g.fillText(o.name+' 💀',p.x,p.y-r*1.6);return}
+  g.fillStyle=o.team==='red'?'#c94f4f':'#4f7fc9';
+  g.beginPath();g.arc(p.x,p.y,r,0,6.284);g.fill();
+  if(mine){g.strokeStyle='#fff';g.lineWidth=3*SCALE;g.beginPath();
+    g.arc(p.x,p.y,r*1.3,-0.6,0.6);g.stroke()}
+  g.fillStyle='#e8b98a';g.beginPath();g.arc(p.x,p.y-r*1.1,r*0.55,0,6.284);g.fill();
+  g.fillStyle='#fff';g.font=(11*SCALE)+'px system-ui';g.textAlign='center';
+  g.fillText(o.name,p.x,p.y-r*1.7);
+  // hp
+  g.fillStyle='#000a';g.fillRect(p.x-r,p.y-r*2.3,r*2,4*SCALE);
+  g.fillStyle='#4c4';g.fillRect(p.x-r,p.y-r*2.3,r*2*(o.hp/100),4*SCALE);
+}
+function draw(){
+  g.fillStyle='#0a0f0a';g.fillRect(0,0,W,H);
+  var s=44*SCALE;g.strokeStyle='#16241a';g.lineWidth=1;
+  for(var x=ox%s;x<W;x+=s){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}
+  for(var y=oy%s;y<H;y+=s){g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke()}
+  g.fillStyle='#1c2a1c';
+  g.fillRect(ox+180*SCALE,oy+120*SCALE,240*SCALE,40*SCALE);
+  g.fillRect(ox+900*SCALE,oy+520*SCALE,360*SCALE,40*SCALE);
+  shots.forEach(function(b){
+    var p=S(b.x,b.y);
+    if(b.dead){g.fillStyle='#a33';g.beginPath();g.arc(p.x,p.y,10*SCALE,0,6.284);g.fill();return}
+    g.save();g.translate(p.x,p.y);g.rotate(b.a);
+    g.fillStyle='#ffe66d';g.fillRect(0,-2*SCALE,26*SCALE,4*SCALE);g.restore();
+  });
+  Object.keys(zombies).forEach(function(id){drawZombie(zombies[id])});
+  Object.keys(others).forEach(function(id){if(others[id].id!==myId)drawPlayer(others[id],false)});
+  if(me&&me.id)drawPlayer(me,true);
+}
+(function loop(){update();draw();requestAnimationFrame(loop)})();
+
+// ---------- рейтинг ----------
+function loadLb(){
+  api('/api/leaderboard',null,'GET').then(function(rows){
+    var el=document.getElementById('lb');
+    if(!rows||!rows.length){el.style.display='none';return}
+    el.style.display='block';
+    var h='<b>🏆 Рейтинг</b>';
+    rows.slice(0,8).forEach(function(r,i){h+='<div>'+(i+1)+'. '+r.username+' — '+r.score+'</div>'});
+    el.innerHTML=h;
+    var t=document.getElementById('lbTop');
+    t.innerHTML='Топ: '+(rows[0]?rows[0].username+' ('+rows[0].score+')':'—');
+  });
+}
+setInterval(loadLb,5000);loadLb();
+
+// ---------- старт ----------
+api('/api/weapons',null,'GET').then(function(w){weapons=w||{}});
+if(token){
+  api('/api/me',null,'GET').then(function(m){
+    if(m&&m.name){
+      show('pAuth',false);show('pLobby',true);
+      connect();loadRooms();
+    }
+  });
+}
+})();
+</script>
+</body>
+</html>
