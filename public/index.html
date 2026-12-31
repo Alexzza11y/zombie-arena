@@ -2,11 +2,11 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Zombie Arena 2×2</title>
 <style>
 *{touch-action:none;-webkit-user-select:none;user-select:none;box-sizing:border-box}
-html,body{margin:0;height:100%;background:#0a0e0a;color:#eae;font-family:system-ui;overflow:hidden}
+html,body{margin:0;height:100%;height:100dvh;background:#0a0e0a;color:#eae;font-family:system-ui;overflow:hidden}
 canvas{position:absolute;inset:0;width:100%;height:100%}
 .panel{position:absolute;inset:0;z-index:20;display:none;place-items:center;background:#0a0e0af5;padding:14px;overflow:auto}
 .panel.on{display:grid}
@@ -96,11 +96,18 @@ var cv=document.getElementById('cv'),g=cv.getContext('2d');
 var W=0,H=0,ARENA={w:2600,h:1700},SCALE=1,ox=0,oy=0;
 var token=localStorage.getItem('token')||'';
 var socket=null,myId=null,me=null,others={},zombies={},shots=[],feed=[],weapons={};
-var joy={on:false,cx:0,cy:0,x:0,y:0},firing=false,lastFire=0,aim=null,joined=false,shopOpen=true;
+var joy={on:false,cx:0,cy:0,x:0,y:0},firing=false,lastFire=0,aim=null,joined=false,shopOpen=true,lastFrame=0,lastMoveSent=0;
 
 function resize(){var d=Math.min(devicePixelRatio||1,2);W=cv.width=innerWidth*d;H=cv.height=innerHeight*d;
- SCALE=Math.max(W/ARENA.w,H/ARENA.h);ox=(W-ARENA.w*SCALE)/2;oy=(H-ARENA.h*SCALE)/2}
+ SCALE=Math.max(W/ARENA.w,H/ARENA.h);updateCamera()}
+function updateCamera(){
+ var worldW=ARENA.w*SCALE,worldH=ARENA.h*SCALE;
+ if(!me){ox=(W-worldW)/2;oy=(H-worldH)/2;return}
+ ox=worldW<=W?(W-worldW)/2:Math.max(W-worldW,Math.min(0,W/2-me.x*SCALE));
+ oy=worldH<=H?(H-worldH)/2:Math.max(H-worldH,Math.min(0,H/2-me.y*SCALE));
+}
 addEventListener('resize',resize);resize();
+if(window.visualViewport)window.visualViewport.addEventListener('resize',resize);
 
 function api(p,b,m){return fetch(p,{method:m||'POST',headers:{'Content-Type':'application/json',
  ...(token?{Authorization:'Bearer '+token}:{})},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json()})}
@@ -273,6 +280,9 @@ cv.addEventListener('mouseleave',function(){aim=null});
 function weaponOf(k){return weapons[k]||{ammoMax:30,cd:260}}
 function update(){
   if(!myId||!me||!joined)return;
+  var now=Date.now();
+  var elapsed=lastFrame?Math.min(now-lastFrame,100):0;
+  lastFrame=now;
   var dx=0,dy=0;
   if(joy.on){dx=(joy.x-joy.cx)/50;dy=(joy.y-joy.cy)/50;
     var m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}}
@@ -284,10 +294,14 @@ function update(){
   var kl=Math.hypot(dx,dy);
   if(kl>1){dx/=kl;dy/=kl}
   if(me.alive){
-    me.x+=dx*6;me.y+=dy*6;
+    me.x+=dx*elapsed*0.34;me.y+=dy*elapsed*0.34;
     me.x=Math.max(0,Math.min(ARENA.w,me.x));
     me.y=Math.max(0,Math.min(ARENA.h,me.y));
-    socket.emit('move',{x:Math.round(me.x),y:Math.round(me.y)});
+    if(now-lastMoveSent>=40){
+      socket.emit('move',{x:Math.round(me.x),y:Math.round(me.y)});
+      lastMoveSent=now;
+    }
+    updateCamera();
     var w=weaponOf(me.weapon);
     if(firing&&Date.now()-lastFire>w.cd){
       lastFire=Date.now();
@@ -295,7 +309,6 @@ function update(){
       socket.emit('shoot',a);
     }
   }
-  var now=Date.now();
   shots=shots.filter(function(s){return now-s.t<300});
 }
 function S(x,y){return {x:ox+x*SCALE,y:oy+y*SCALE}}
@@ -336,6 +349,7 @@ function drawPlayer(o,mine){
   g.fillStyle='#4c4';g.fillRect(p.x-r,p.y-r*2.3,r*2*(o.hp/100),4*SCALE);
 }
 function draw(){
+  updateCamera();
   g.fillStyle='#0a0f0a';g.fillRect(0,0,W,H);
   var s=44*SCALE;g.strokeStyle='#16241a';g.lineWidth=1;
   for(var x=ox%s;x<W;x+=s){g.beginPath();g.moveTo(x,0);g.lineTo(x,H);g.stroke()}

@@ -327,11 +327,12 @@ io.on("connection", (socket) => {
     const p = room.players.get(socket.id);
     if (!p || !p.alive) return;
     const now = Date.now();
-    if (now - p.lastMove < 40) return;
+    const moveElapsed = p.lastMove ? now - p.lastMove : 40;
+    if (moveElapsed < 40) return;
     p.lastMove = now;
     const dx = Number(d.x) - p.x, dy = Number(d.y) - p.y;
     const dist = Math.hypot(dx, dy);
-    const maxStep = 14;
+    const maxStep = Math.min(moveElapsed, 100) * 0.35;
     if (dist <= maxStep) { p.x = Number(d.x); p.y = Number(d.y); }
     else { const k = maxStep / dist; p.x += dx * k; p.y += dy * k; }
     p.x = Math.max(0, Math.min(ARENA.w, p.x));
