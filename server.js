@@ -12,7 +12,7 @@ if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET must be set in production");
 }
 
-const ARENA = { w: 2600, h: 1700 };
+const ARENA = { w: 800, h: 1300 };
 const PLAYER_R = 22;
 const HIT_R = 26;
 const RESPAWN_MS = 3000;
@@ -596,20 +596,28 @@ io.on("connection", (socket) => {
     if (!room) return;
     const p = room.players.get(socket.id);
     if (!p || !p.alive) return;
-    const ang = Number(a);
+    const request = a && typeof a === "object" ? a : null;
+    let ang = Number(request ? request.angle : a);
     if (!Number.isFinite(ang)) return;
     const now = Date.now();
     const w = WEAPONS[p.weapon] || WEAPONS.pistol;
     if (now - p.lastShot < w.cd) return;
     if (p.ammo <= 0) return;
+    const aimedZombie = request && request.targetId
+      ? room.zombies.find(z => z.id === request.targetId)
+      : null;
+    const aimDistance = aimedZombie ? Math.hypot(aimedZombie.x - p.x, aimedZombie.y - p.y) : Infinity;
+    const useAimAssist = !!aimedZombie && aimDistance <= w.range;
+    if (useAimAssist) ang = Math.atan2(aimedZombie.y - p.y, aimedZombie.x - p.x);
     p.lastShot = now; p.ammo--;
 
     const damage = Math.round(w.dmg * (1 + accessoryBonus(p, "damageBonus")));
     const pellets = w.pellets || 1;
     for (let i = 0; i < pellets; i++) {
-      const a2 = ang + (Math.random() - 0.5) * w.spread * 2;
+      const a2 = useAimAssist ? ang : ang + (Math.random() - 0.5) * w.spread * 2;
       const dx = Math.cos(a2), dy = Math.sin(a2);
       let target = null, bestT = w.range;
+      let shotDistance = w.range;
       for (const q of room.players.values()) {
         if (q.id === socket.id || !q.alive || q.team === p.team) continue;
         const px = q.x - p.x, py = q.y - p.y;
@@ -628,17 +636,19 @@ io.on("connection", (socket) => {
         if (perp <= z.r + 4) { zt = t; ztarget = z; }
       }
       if (ztarget && (!target || zt < bestT)) {
+        shotDistance = zt;
         ztarget.lastHitBy = socket.id;
         if (damageZombie(room, ztarget, damage)) {
           io.to(room.id).emit("zombie_died", { id: ztarget.id, x: ztarget.x, y: ztarget.y });
         }
       } else if (target) {
+        shotDistance = bestT;
         const appliedDamage = reducePlayerDamage(target, damage);
         target.hp -= appliedDamage;
         io.to(room.id).emit("damage", { id: target.id, amount: appliedDamage, from: p.name });
         if (target.hp <= 0) { target.hp = 0; killPlayer(room, target.id, socket.id, " PvP "); }
       }
-      socket.to(room.id).emit("shot", { id: socket.id, x: p.x, y: p.y, a: a2 });
+      io.to(room.id).emit("shot", { id: socket.id, x: p.x, y: p.y, a: a2, distance: shotDistance });
     }
     broadcastRoom(room);
   });
