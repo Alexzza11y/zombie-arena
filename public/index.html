@@ -30,8 +30,16 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
 #team{position:absolute;left:10px;top:calc(60px + env(safe-area-inset-top));z-index:10;font-size:12px;background:#000a;border:1px solid #fff2;border-radius:9px;padding:6px 9px}
 #team div{margin:2px 0}
 #wave{position:absolute;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:10;font-size:13px;background:#000a;border:1px solid #fff2;border-radius:9px;padding:5px 10px;text-align:center}
-#shop{position:absolute;right:10px;top:calc(74px + env(safe-area-inset-top));z-index:12;background:#000b;border:1px solid #fff3;border-radius:11px;padding:8px;font-size:12px;display:none;max-width:170px}
+#shop{position:absolute;right:10px;top:calc(74px + env(safe-area-inset-top));z-index:12;background:#000b;border:1px solid #fff3;border-radius:11px;padding:8px;font-size:12px;display:none;max-width:170px;max-height:calc(100dvh - 90px);overflow-y:auto}
 #shop button{display:block;width:100%;margin:4px 0;padding:7px;font-size:12px}
+#gameActions{position:absolute;left:10px;top:calc(130px + env(safe-area-inset-top));z-index:13;display:none;gap:6px}
+#gameActions button{width:auto;margin:0;padding:8px 10px;background:#1d2a21;font-size:11px}
+#leaderboardMenu{max-height:190px;overflow-y:auto;background:#0c140e;border:1px solid #2c4433;border-radius:10px;padding:8px;margin:8px 0;font-size:13px}
+.friend-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#16211a;border:1px solid #2c4433;border-radius:9px;padding:8px;margin:5px 0}
+.friend-row span{font-size:13px}
+.friend-actions{display:flex;gap:4px}
+.friend-actions button{width:auto;margin:0;padding:6px 8px;font-size:11px}
+#pFriends .card{max-height:calc(100dvh - 28px);overflow-y:auto}
 #feed{position:absolute;left:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:10;font-size:12px;pointer-events:none;text-shadow:0 1px 3px #000}
 #joy{position:absolute;left:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:10;width:120px;height:120px;border-radius:50%;background:#fff1;border:2px solid #fff5;display:grid;place-items:center}
 #knob{width:46px;height:46px;border-radius:50%;background:#7cdcaa88;border:2px solid #fff}
@@ -57,6 +65,7 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
 </div>
 <div id="wave">Волна 0</div>
 <div id="team"></div>
+<div id="gameActions"><button id="leaveGame" type="button">МЕНЮ</button><button id="gameFriends" type="button">ДРУЗЬЯ</button></div>
 <div id="shop"></div>
 <div id="lb"></div>
 <div id="feed"></div>
@@ -80,6 +89,9 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
 <div class="panel" id="pLobby"><div class="card">
   <h1>🏟 Комнаты</h1>
   <div class="sub" id="lbTop"></div>
+  <button class="ghost" id="btnOpenFriends" type="button">Друзья и приглашения</button>
+  <h2 style="margin-top:14px">🏆 ТОП игроков</h2>
+  <div id="leaderboardMenu"><div class="sub">Загрузка рейтинга…</div></div>
   <div id="roomList"></div>
   <h2 style="margin-top:14px">Создать комнату</h2>
   <input id="rName" placeholder="Название (необязательно)">
@@ -89,13 +101,24 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
   <div class="err" id="lerr"></div>
 </div></div>
 
+<div class="panel" id="pFriends"><div class="card">
+  <h1>👥 Друзья</h1>
+  <div class="row"><input id="friendUsername" placeholder="Ник игрока" autocomplete="off"><button class="small" id="btnAddFriend" type="button">Добавить</button></div>
+  <div class="err" id="friendError"></div>
+  <h2>Заявки</h2>
+  <div id="friendRequests"></div>
+  <h2>Список друзей</h2>
+  <div id="friendsList"></div>
+  <button class="ghost" id="btnCloseFriends" type="button">Закрыть</button>
+</div></div>
+
 <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
 <script>
 (function(){
 var cv=document.getElementById('cv'),g=cv.getContext('2d');
 var W=0,H=0,ARENA={w:2600,h:1700},SCALE=1,ox=0,oy=0;
 var token=localStorage.getItem('token')||'';
-var socket=null,myId=null,me=null,others={},zombies={},shots=[],feed=[],weapons={};
+var socket=null,myId=null,me=null,others={},zombies={},shots=[],feed=[],weapons={},accessories={},accessorySlots=5,vestPrice=50;
 var joy={on:false,cx:0,cy:0,x:0,y:0},firing=false,lastFire=0,aim=null,joined=false,shopOpen=true,lastFrame=0,lastMoveSent=0;
 
 function resize(){var d=Math.min(devicePixelRatio||1,2);W=cv.width=innerWidth*d;H=cv.height=innerHeight*d;
@@ -132,17 +155,28 @@ function auth(mode){
 function connect(){
  if(socket)socket.disconnect();
  socket=io({auth:{token:token}});
- socket.on('connect',function(){socket.emit('rooms')});
+ socket.on('connect',function(){socket.emit('rooms');loadFriends()});
  socket.on('rooms',renderRooms);
- socket.on('joined',function(d){myId=d.playerId;ARENA=d.arena;resize();show('pLobby',false);joined=true});
+ socket.on('joined',function(d){
+  myId=d.playerId;ARENA=d.arena;resize();show('pLobby',false);show('pFriends',false);
+  joined=true;lastFrame=0;lastMoveSent=0;document.getElementById('gameActions').style.display='flex';
+ });
+ socket.on('friend_data_changed',loadFriends);
+ socket.on('friend_request_received',function(d){pushFeed('Заявка в друзья от '+d.username);loadFriends()});
+ socket.on('session_invite',function(d){
+  var accepted=confirm(d.inviterName+' приглашает в комнату «'+d.roomName+'». Принять?');
+  socket.emit('respond_session_invite',d.inviteId,accepted,function(r){
+   if(r&&r.error)showFriendError(r.error);
+  });
+ });
  socket.on('state',function(s){
   ARENA=s.arena||ARENA;me=null;others={};zombies={};
   s.players.forEach(function(p){if(p.id===myId){me=p}else others[p.id]=p});
   s.zombies.forEach(function(z){zombies[z.id]=z});
   if(me){
-   document.querySelector('#hp i').style.width=me.hp+'%';
+   document.querySelector('#hp i').style.width=(me.hp/(me.maxhp||100)*100)+'%';
    document.querySelector('#ammo i').style.width=(me.ammo/weaponOf(me.weapon).ammoMax*100)+'%';
-   document.getElementById('stats').textContent='HP '+Math.round(me.hp)+' | Патроны '+me.ammo+'/'+weaponOf(me.weapon).ammoMax;
+   document.getElementById('stats').textContent='HP '+Math.round(me.hp)+'/'+me.maxhp+' | Патроны '+me.ammo+'/'+weaponOf(me.weapon).ammoMax;
    document.getElementById('score').textContent='Очки: '+me.score+' | 🪙 '+me.points;
    document.getElementById('who').textContent=me.name+' · '+(me.team==='red'?'Красные':'Синие');
    document.getElementById('respawn').style.display=me.alive?'none':'grid';
@@ -154,18 +188,32 @@ function connect(){
   var sb=document.getElementById('shop');
   if(me&&me.points!==undefined){
    sb.style.display=shopOpen?'block':'none';
-      sb.innerHTML='<b>Магазин</b>'+
+   var owned=new Set(me.accessories||[]);
+   var slotsHtml='';
+   for(var slot=0;slot<accessorySlots;slot++){
+     var equipped=me.accessories[slot],item=equipped&&accessories[equipped];
+     slotsHtml+='<div>'+(slot+1)+'. '+(item?item.name:'Пусто')+'</div>';
+   }
+   sb.innerHTML='<b>Слоты аксессуаров · '+me.accessories.length+'/'+accessorySlots+'</b>'+slotsHtml+'<hr><b>Магазин</b>'+
      Object.keys(weapons).map(function(k){
        var w=weapons[k];
        return '<button data-buy="'+k+'"'+(w.price>me.points?' disabled':'')+'>'+w.name+' — '+w.price+'🪙</button>';
      }).join('')+
      '<button data-buy="medkit">Аптечка +50HP — 200🪙</button>'+
-     '<button data-buy="reload">Патроны — 30🪙</button>';
+     '<button data-buy="reload">Патроны — 30🪙</button>'+
+     '<button data-buy-vest'+(me.hasVest||me.points<vestPrice?' disabled':'')+'>'+(me.hasVest?'Бронежилет ✓':'Бронежилет — '+vestPrice+'🪙')+'</button>'+
+     Object.keys(accessories).map(function(k){
+       var item=accessories[k];
+       return '<button data-accessory="'+k+'"'+(owned.has(k)||me.points<item.price||owned.size>=accessorySlots?' disabled':'')+'>'+
+         item.name+' — '+item.price+'🪙'+(owned.has(k)?' ✓':'')+'</button>';
+     }).join('');
    sb.querySelectorAll('button').forEach(function(b){
      b.onclick=function(){
        var it=b.getAttribute('data-buy');
        var done=function(r){if(r&&r.error)pushFeed(r.error)};
-       if(it==='reload')socket.emit('reload',done);
+       if(b.hasAttribute('data-buy-vest'))socket.emit('buy_vest',done);
+       else if(b.hasAttribute('data-accessory'))socket.emit('buy_accessory',b.getAttribute('data-accessory'),done);
+       else if(it==='reload')socket.emit('reload',done);
        else socket.emit('buy',it,done);
      };
    });
@@ -233,6 +281,87 @@ document.getElementById('btnCreate').onclick=function(){
 };
 document.getElementById('btnRefresh').onclick=loadRooms;
 
+function showFriendError(message){
+  if(document.getElementById('pFriends').classList.contains('on'))err('friendError',message);
+  else pushFeed(message);
+}
+function loadFriends(){
+  if(!socket||!socket.connected)return;
+  socket.emit('get_friends',function(data){
+    if(!data||data.error){showFriendError(data&&data.error||'Не удалось загрузить друзей');return}
+    renderFriends(data);
+  });
+}
+function renderFriends(data){
+  var requests=document.getElementById('friendRequests');
+  var list=document.getElementById('friendsList');
+  requests.innerHTML='';list.innerHTML='';
+  if(!data.requests.length)requests.textContent='Нет входящих заявок';
+  data.requests.forEach(function(request){
+    var row=document.createElement('div');row.className='friend-row';
+    var name=document.createElement('span');name.textContent=request.username;row.appendChild(name);
+    var actions=document.createElement('div');actions.className='friend-actions';
+    [['Принять',true],['Отклонить',false]].forEach(function(option){
+      var button=document.createElement('button');button.className='small';button.textContent=option[0];
+      button.onclick=function(){
+        socket.emit('respond_friend_request',request.id,option[1],function(result){
+          if(result&&result.error)showFriendError(result.error);else loadFriends();
+        });
+      };
+      actions.appendChild(button);
+    });
+    row.appendChild(actions);requests.appendChild(row);
+  });
+  if(!data.friends.length)list.textContent='Пока нет друзей';
+  data.friends.forEach(function(friend){
+    var row=document.createElement('div');row.className='friend-row';
+    var name=document.createElement('span');
+    name.textContent=friend.username+' · '+(friend.online?'в сети':'не в сети');
+    row.appendChild(name);
+    if(joined){
+      var actions=document.createElement('div');actions.className='friend-actions';
+      var invite=document.createElement('button');invite.className='small';invite.textContent='Пригласить';
+      invite.disabled=!friend.online;
+      invite.onclick=function(){
+        socket.emit('invite_friend',friend.id,function(result){
+          if(result&&result.error)showFriendError(result.error);
+          else pushFeed('Приглашение отправлено: '+friend.username);
+        });
+      };
+      actions.appendChild(invite);row.appendChild(actions);
+    }
+    list.appendChild(row);
+  });
+}
+document.getElementById('btnOpenFriends').onclick=function(){
+  err('friendError','');show('pFriends',true);loadFriends();
+};
+document.getElementById('gameFriends').onclick=function(){
+  err('friendError','');show('pFriends',true);loadFriends();
+};
+document.getElementById('btnCloseFriends').onclick=function(){show('pFriends',false)};
+document.getElementById('btnAddFriend').onclick=function(){
+  var username=document.getElementById('friendUsername').value.trim();
+  if(!username)return err('friendError','Введи ник игрока');
+  socket.emit('add_friend',username,function(result){
+    if(result&&result.error)return err('friendError',result.error);
+    document.getElementById('friendUsername').value='';
+    err('friendError',result.accepted?'Заявка принята, теперь вы друзья':'Заявка отправлена');
+    loadFriends();
+  });
+};
+document.getElementById('leaveGame').onclick=function(){
+  if(!socket)return;
+  keys={};firing=false;joy.on=false;
+  socket.emit('leave_room',function(result){
+    if(result&&result.error)return pushFeed(result.error);
+    myId=null;me=null;joined=false;others={};zombies={};
+    document.getElementById('gameActions').style.display='none';
+    show('pFriends',false);show('pLobby',true);
+    loadRooms();loadFriends();loadLb();
+  });
+};
+
 // ---------- ввод: ПК + мобилка ----------
 var keys={};
 function requestReload(){
@@ -278,6 +407,16 @@ cv.addEventListener('mouseleave',function(){aim=null});
 
 // ---------- игровая логика ----------
 function weaponOf(k){return weapons[k]||{ammoMax:30,cd:260}}
+function shotAngle(w,dx,dy){
+  if(aim)return Math.atan2((aim.y-oy)/SCALE-me.y,(aim.x-ox)/SCALE-me.x);
+  var nearest=null,best=w.range;
+  Object.keys(zombies).forEach(function(id){
+    var z=zombies[id],distance=Math.hypot(z.x-me.x,z.y-me.y);
+    if(distance<best){best=distance;nearest=z}
+  });
+  if(nearest)return Math.atan2(nearest.y-me.y,nearest.x-me.x);
+  return dx||dy?Math.atan2(dy,dx):0;
+}
 function update(){
   if(!myId||!me||!joined)return;
   var now=Date.now();
@@ -294,7 +433,8 @@ function update(){
   var kl=Math.hypot(dx,dy);
   if(kl>1){dx/=kl;dy/=kl}
   if(me.alive){
-    me.x+=dx*elapsed*0.34;me.y+=dy*elapsed*0.34;
+    var speed=0.34*(me.speedMultiplier||1);
+    me.x+=dx*elapsed*speed;me.y+=dy*elapsed*speed;
     me.x=Math.max(0,Math.min(ARENA.w,me.x));
     me.y=Math.max(0,Math.min(ARENA.h,me.y));
     if(now-lastMoveSent>=40){
@@ -305,8 +445,7 @@ function update(){
     var w=weaponOf(me.weapon);
     if(firing&&Date.now()-lastFire>w.cd){
       lastFire=Date.now();
-      var a=aim?Math.atan2((aim.y-oy)/SCALE-me.y,(aim.x-ox)/SCALE-me.x):(dx||dy?Math.atan2(dy,dx):0);
-      socket.emit('shoot',a);
+      socket.emit('shoot',shotAngle(w,dx,dy));
     }
   }
   shots=shots.filter(function(s){return now-s.t<300});
@@ -314,15 +453,17 @@ function update(){
 function S(x,y){return {x:ox+x*SCALE,y:oy+y*SCALE}}
 function drawZombie(z){
   var p=S(z.x,z.y),r=z.r*SCALE;
-  g.strokeStyle='#1c2a18';g.lineWidth=r*0.34;g.lineCap='round';
+  var colors={runner:'#a7a542',brute:'#9b4935',armored:'#8097a0'};
+  var bodyColor=colors[z.type]||'#4d7f36';
+  g.strokeStyle=bodyColor;g.lineWidth=r*0.34;g.lineCap='round';
   var sw=Math.sin(z.ph)*r*0.5;
   g.beginPath();g.moveTo(p.x-r*0.35,p.y+r*0.6);g.lineTo(p.x-r*0.35+sw,p.y+r*1.25);g.stroke();
   g.beginPath();g.moveTo(p.x+r*0.35,p.y+r*0.6);g.lineTo(p.x+r*0.35-sw,p.y+r*1.25);g.stroke();
-  g.fillStyle='#4d7f36';g.beginPath();g.ellipse(p.x,p.y,r*0.85,r*1.05,0,0,6.284);g.fill();
-  g.strokeStyle='#5c9440';g.lineWidth=r*0.3;
+  g.fillStyle=bodyColor;g.beginPath();g.ellipse(p.x,p.y,r*0.85,r*1.05,0,0,6.284);g.fill();
+  g.strokeStyle=bodyColor;g.lineWidth=r*0.3;
   g.beginPath();g.moveTo(p.x-r*0.7,p.y-r*0.2);g.lineTo(p.x-r*1.5,p.y+Math.cos(z.ph)*r*0.4);g.stroke();
   g.beginPath();g.moveTo(p.x+r*0.7,p.y-r*0.2);g.lineTo(p.x+r*1.5,p.y-Math.cos(z.ph)*r*0.4);g.stroke();
-  g.fillStyle='#6ba24a';g.beginPath();g.arc(p.x,p.y-r*0.95,r*0.62,0,6.284);g.fill();
+  g.fillStyle=bodyColor;g.beginPath();g.arc(p.x,p.y-r*0.95,r*0.62,0,6.284);g.fill();
   g.fillStyle='#ff2a2a';
   g.beginPath();g.arc(p.x-r*0.22,p.y-r*1.05,r*0.12,0,6.284);g.fill();
   g.beginPath();g.arc(p.x+r*0.22,p.y-r*1.05,r*0.12,0,6.284);g.fill();
@@ -341,12 +482,13 @@ function drawPlayer(o,mine){
   g.beginPath();g.arc(p.x,p.y,r,0,6.284);g.fill();
   if(mine){g.strokeStyle='#fff';g.lineWidth=3*SCALE;g.beginPath();
     g.arc(p.x,p.y,r*1.3,-0.6,0.6);g.stroke()}
+  if(o.hasVest){g.strokeStyle='#d5bc63';g.lineWidth=2*SCALE;g.beginPath();g.arc(p.x,p.y,r*1.45,0,6.284);g.stroke()}
   g.fillStyle='#e8b98a';g.beginPath();g.arc(p.x,p.y-r*1.1,r*0.55,0,6.284);g.fill();
   g.fillStyle='#fff';g.font=(11*SCALE)+'px system-ui';g.textAlign='center';
   g.fillText(o.name,p.x,p.y-r*1.7);
   // hp
   g.fillStyle='#000a';g.fillRect(p.x-r,p.y-r*2.3,r*2,4*SCALE);
-  g.fillStyle='#4c4';g.fillRect(p.x-r,p.y-r*2.3,r*2*(o.hp/100),4*SCALE);
+  g.fillStyle='#4c4';g.fillRect(p.x-r,p.y-r*2.3,r*2*(o.hp/(o.maxhp||100)),4*SCALE);
 }
 function draw(){
   updateCamera();
@@ -373,19 +515,34 @@ function draw(){
 function loadLb(){
   api('/api/leaderboard',null,'GET').then(function(rows){
     var el=document.getElementById('lb');
-    if(!rows||!rows.length){el.style.display='none';return}
+    var menu=document.getElementById('leaderboardMenu');
+    menu.innerHTML='';
+    if(!rows||!rows.length){
+      el.style.display='none';
+      menu.textContent='Пока нет результатов матчей';
+      return;
+    }
     el.style.display='block';
-    var h='<b>🏆 Рейтинг</b>';
-    rows.slice(0,8).forEach(function(r,i){h+='<div>'+(i+1)+'. '+r.username+' — '+r.score+'</div>'});
-    el.innerHTML=h;
+    var heading=document.createElement('b');heading.textContent='🏆 Рейтинг';el.innerHTML='';el.appendChild(heading);
+    rows.slice(0,8).forEach(function(r,i){
+      var line=document.createElement('div');line.textContent=(i+1)+'. '+r.username+' — '+r.score;el.appendChild(line);
+    });
+    rows.slice(0,20).forEach(function(r,i){
+      var line=document.createElement('div');
+      line.textContent=(i+1)+'. '+r.username+' — '+r.score+' очков · '+r.kills+' убийств';
+      menu.appendChild(line);
+    });
     var t=document.getElementById('lbTop');
-    t.innerHTML='Топ: '+(rows[0]?rows[0].username+' ('+rows[0].score+')':'—');
+    t.textContent='Топ: '+rows[0].username+' ('+rows[0].score+')';
   });
 }
 setInterval(loadLb,5000);loadLb();
 
 // ---------- старт ----------
 api('/api/weapons',null,'GET').then(function(w){weapons=w||{}});
+api('/api/accessories',null,'GET').then(function(data){
+  accessories=data.items||{};accessorySlots=data.slots||5;vestPrice=data.vestPrice||50;
+});
 if(token){
   api('/api/me',null,'GET').then(function(m){
     if(m&&m.name){
