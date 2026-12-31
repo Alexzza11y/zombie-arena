@@ -36,6 +36,7 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
 #joy{position:absolute;left:18px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:10;width:120px;height:120px;border-radius:50%;background:#fff1;border:2px solid #fff5;display:grid;place-items:center}
 #knob{width:46px;height:46px;border-radius:50%;background:#7cdcaa88;border:2px solid #fff}
 #fire{position:absolute;right:20px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:10;width:92px;height:92px;border-radius:50%;background:#a33a;border:2px solid #ff9;display:grid;place-items:center;font-size:12px;font-weight:700;text-align:center}
+#reloadBtn{position:absolute;right:16px;bottom:calc(122px + env(safe-area-inset-bottom));z-index:10;width:100px;margin:0;padding:8px 4px;border:1px solid #ff9;border-radius:10px;background:#423b19;color:#ffe88a;font-size:10px;line-height:1.2}
 #respawn{position:absolute;inset:0;z-index:15;display:none;place-items:center;background:#000a;font-size:19px;text-align:center}
 #lb{position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9;background:#000a;border:1px solid #fff2;border-radius:9px;padding:6px 9px;font-size:11px;display:none}
 </style>
@@ -60,7 +61,8 @@ button.small{padding:8px;font-size:13px;margin:4px 2px 0 0;width:auto}
 <div id="lb"></div>
 <div id="feed"></div>
 <div id="joy"><div id="knob"></div></div>
-<div id="fire">ОГОНЬ<br>RELOAD</div>
+<div id="fire">ОГОНЬ</div>
+<button id="reloadBtn" type="button" aria-label="Перезарядить за 30 очков">ПАТРОНЫ · 30</button>
 <div id="respawn">Ты погиб<br><small>Респавн через 3 сек…</small></div>
 
 <!-- Логин -->
@@ -155,7 +157,7 @@ function connect(){
    sb.querySelectorAll('button').forEach(function(b){
      b.onclick=function(){
        var it=b.getAttribute('data-buy');
-       var done=function(r){if(r&&r.error)err('lerr',r.error)};
+       var done=function(r){if(r&&r.error)pushFeed(r.error)};
        if(it==='reload')socket.emit('reload',done);
        else socket.emit('buy',it,done);
      };
@@ -226,11 +228,14 @@ document.getElementById('btnRefresh').onclick=loadRooms;
 
 // ---------- ввод: ПК + мобилка ----------
 var keys={};
+function requestReload(){
+  if(socket&&me)socket.emit('reload',function(r){if(r&&r.error)pushFeed(r.error)});
+}
 addEventListener('keydown',function(e){
   var k=e.key.toLowerCase();
   keys[k]=true;
   if(k===' '||k==='tab')e.preventDefault();
-  if((k==='r'||k==='к')&&!e.repeat&&socket&&me)socket.emit('reload',function(r){if(r&&r.error)pushFeed(r.error)});
+  if((k==='r'||k==='к')&&!e.repeat)requestReload();
   if(k==='tab'&&!e.repeat&&socket&&me){
     shopOpen=!shopOpen;
     document.getElementById('shop').style.display=shopOpen?'block':'none';
@@ -238,6 +243,7 @@ addEventListener('keydown',function(e){
 });
 addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false});
 addEventListener('blur',function(){keys={};firing=false});
+document.getElementById('reloadBtn').addEventListener('click',requestReload);
 
 var joyEl=document.getElementById('joy'),knob=document.getElementById('knob');
 function joyStart(x,y){var r=joyEl.getBoundingClientRect();
